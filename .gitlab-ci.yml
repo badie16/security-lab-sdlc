@@ -1,0 +1,107 @@
+stages:
+  - setup
+  - sast
+  - dast
+  - report
+  - cleanup
+
+variables:
+  JUICE_SHOP_IMAGE: "bkimminich/juice-shop:latest"
+  SONARQUBE_HOST: "http://sonarqube:9000"
+  JUICE_SHOP_URL: "http://juice-shop:3000"
+  DOCKER_DRIVER: overlay2
+
+services:
+  - docker:dind
+
+before_script:
+  - apt-get update -qq && apt-get install -y -qq curl unzip
+
+# Job: Démarrer les services
+start_services:
+  stage: setup
+  image: docker:latest
+  script:
+    - echo "Démarrage de SonarQube..."
+    - docker run -d --name sonarqube -p 9000:9000 sonarqube:lts-community
+    - echo "Démarrage de Juice Shop..."
+    - docker run -d --name juice-shop -p 3000:3000 $JUICE_SHOP_IMAGE
+    - sleep 30
+  artifacts:
+    paths:
+      - .docker-containers
+  only:
+    - merge_requests
+    - main
+
+# Job: Analyse SAST
+sast_sonarqube:
+  stage: sast
+  image: sonarsource/sonar-scanner-cli:latest
+  dependencies:
+    - start_services
+  script:
+    - echo "Attente de SonarQube..."
+    - for i in {1..30}; do curl -s $SONARQUBE_HOST/api/system/health && break || sleep 2; done
+    - echo "Analyse SAST en cours..."
+    - sonar-scanner
+        -Dsonar.projectKey=juice-shop
+        -Dsonar.projectName="OWASP Juice Shop"
+        -Dsonar.sources=juice-shop
+        -Dsonar.host.url=$SONARQUBE_HOST
+        -Dsonar.login=$SONAR_LOGIN
+        -Dsonar.exclusions=node_modules/**/*,dist/**/*,test/**/*
+  artifacts:
+    reports:
+      sast: gl-sast-report.json
+    paths:
+      - reports/sast/
+    when: always
+  retry: 2
+
+# Job: Analyse DAST
+dast_zaproxy:
+  stage: dast
+  image: owasp/zap2docker-stable:latest
+  dependencies:
+    - start_services
+  script:
+    - echo "Attente de Juice Shop..."
+    - for i in {1..30}; do curl -s $JUICE_SHOP_URL && break || sleep 2; done
+    - echo "Scan DAST en cours..."
+    - zap-baseline.py
+        -t $JUICE_SHOP_URL
+        -r reports/dast/zap-report.html
+        -J reports/dast/zap-report.json
+  artifacts:
+    paths:
+      - reports/dast/
+    when: always
+  allow_failure: true
+
+# Job: Générer rapport
+generate_report:
+  stage: report
+  image: ubuntu:latest
+  dependencies:
+    - sast_sonarqube
+    - dast_zaproxy
+  script:
+    - echo "Génération du rapport de synthèse..."
+    - mkdir -p reports/final
+    - cat reports/sast/* > reports/final/sast-summary.txt 2>/dev/null || true
+    - cat reports/dast/* > reports/final/dast-summary.txt 2>/dev/null || true
+    - echo "Rapport généré à $(date)" > reports/final/metadata.txt
+  artifacts:
+    paths:
+      - reports/final/
+  when: on_success
+
+# Job: Cleanup
+cleanup:
+  stage: cleanup
+  image: docker:latest
+  script:
+    - docker stop sonarqube juice-shop || true
+    - docker rm sonarqube juice-shop || true
+  when: always
