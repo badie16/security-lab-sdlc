@@ -16,7 +16,7 @@ if ! command -v docker &> /dev/null; then
     echo "Installer depuis: https://docs.docker.com/get-docker/"
     exit 1
 fi
-echo "✓ Docker trouvé: $(docker --version)"
+echo "Docker trouvé: $(docker --version)"
 
 # Vérifier Git
 echo "[2/6] Vérification de Git..."
@@ -24,7 +24,7 @@ if ! command -v git &> /dev/null; then
     echo "ERROR: Git n'est pas installé"
     exit 1
 fi
-echo "✓ Git trouvé: $(git --version)"
+echo "Git trouvé: $(git --version)"
 
 # Créer structure des dossiers
 echo "[3/6] Création de la structure des dossiers..."
@@ -32,15 +32,15 @@ mkdir -p reports/{sast,dast}
 mkdir -p logs
 mkdir -p config
 mkdir -p docker-compose
-echo "✓ Dossiers créés"
+echo "Dossiers créés"
 
 # Télécharger OWASP Juice Shop
 echo "[4/6] Téléchargement OWASP Juice Shop..."
 if [ ! -d "juice-shop" ]; then
     git clone https://github.com/juice-shop/juice-shop.git
-    echo "✓ Juice Shop téléchargé"
+    echo "Juice Shop téléchargé"
 else
-    echo "✓ Juice Shop déjà présent"
+    echo "Juice Shop déjà présent"
 fi
 
 # Créer .env
@@ -58,7 +58,7 @@ SONARQUBE_TOKEN=
 
 # OWASP ZAP
 ZAP_PORT=8080
-ZAP_API_KEY=change_this
+ZAP_API_KEY=
 
 # Jenkins
 JENKINS_PORT=8080
@@ -73,7 +73,7 @@ POSTGRES_DB=sonarqube
 REPORT_DIR=reports
 LOG_DIR=logs
 EOF
-echo "✓ Fichier .env créé"
+echo "Fichier .env créé"
 
 # Fichier d'information
 echo "[6/6] Création du fichier INFO.txt..."
@@ -115,11 +115,11 @@ FICHIERS IMPORTANTS:
 
 Pour les questions: Consultez le guide complet dans README.md
 EOF
-echo "✓ INFO.txt créé"
+echo "INFO.txt créé"
 
 echo ""
 echo "════════════════════════════════════════════════════════"
-echo "✓ SETUP TERMINÉ!"
+echo "SETUP TERMINÉ!"
 echo "════════════════════════════════════════════════════════"
 echo ""
 echo "Prochaine étape: bash scripts/01-start-services.sh"
